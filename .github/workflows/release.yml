@@ -43,20 +43,23 @@ jobs:
           git fetch --no-tags https://github.com/KDE/kdeconnect-android.git '+refs/tags/*:refs/kde-tags/*'
           git for-each-ref --format='%(refname:strip=2)' refs/kde-tags > "$RUNNER_TEMP/kde-tags"
           gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft,isPrerelease > "$RUNNER_TEMP/fork-releases.json"
-          tag=$(python3 .github/scripts/select-upstream-tag.py "$RUNNER_TEMP/kde-tags" "$RUNNER_TEMP/fork-releases.json")
-          if [ -z "$tag" ]; then
+          revision=$(cat .github/fork-revision)
+          plan=$(python3 .github/scripts/select-upstream-tag.py "$RUNNER_TEMP/kde-tags" "$RUNNER_TEMP/fork-releases.json" --plan --fork-revision "$revision")
+          if [ "$plan" = null ]; then
             echo 'publish=false' >> "$GITHUB_OUTPUT"
-            echo 'No new stable upstream release.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'No new stable upstream release or fork revision.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          printf '%s\n' "$plan" > "$RUNNER_TEMP/release-plan.json"
+          tag=$(jq -er .upstream_tag "$RUNNER_TEMP/release-plan.json")
           if [ -n "$UPSTREAM_TAG_INPUT" ]; then
             test "$tag" = "$UPSTREAM_TAG_INPUT" || { echo '::error::The latest upstream tag changed; retry synchronization.'; exit 1; }
           fi
           upstream=$(git rev-parse "refs/kde-tags/$tag^{commit}")
           git merge-base --is-ancestor "$upstream" "$commit" || { echo '::notice::The upstream release is not included in main yet.'; echo 'publish=false' >> "$GITHUB_OUTPUT"; exit 0; }
-          version=${tag#v}
+          version=$(jq -er .version "$RUNNER_TEMP/release-plan.json")
           declared=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' build.gradle.kts)
-          test "$declared" = "$version" || { echo '::error::App version does not match the upstream tag.'; exit 1; }
+          test "$declared" = "${tag#v}" || { echo '::error::App version does not match the upstream tag.'; exit 1; }
           echo 'publish=true' >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "tag_object=$(git rev-parse "refs/kde-tags/$tag")" >> "$GITHUB_OUTPUT"
@@ -82,11 +85,31 @@ jobs:
           echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
           (yes || true) | "$sdk_root/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk_root" 'platforms;android-37.0' 'build-tools;36.0.0' 'build-tools;37.0.0' 'platform-tools'
           test -x "$sdk_root/build-tools/37.0.0/apksigner"
+      - id: baseline
+        name: Verify the previous signed release
+        if: steps.select.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous=$(jq -er .previous "$RUNNER_TEMP/release-plan.json")
+          floor=1
+          if [ -n "$previous" ]; then
+            gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern kdeconnect-shizuku.apk --output "$RUNNER_TEMP/previous.apk"
+            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/previous.apk" > "$RUNNER_TEMP/previous-certs"
+            "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$RUNNER_TEMP/previous.apk" > "$RUNNER_TEMP/previous-badging"
+            floor=$(python3 .github/scripts/check-release-version-code.py "$RUNNER_TEMP/previous-badging" --next)
+          fi
+          echo "floor=$floor" >> "$GITHUB_OUTPUT"
       - name: Test and build release APK
         if: steps.select.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.select.outputs.version }}
+          CODE_FLOOR: ${{ steps.baseline.outputs.floor }}
         run: |
+          set -euo pipefail
           python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
-          ./gradlew --no-daemon --console=plain testDebugUnitTest assembleRelease
+          ./gradlew --no-daemon --console=plain testDebugUnitTest assembleRelease "-PforkReleaseVersion=$VERSION" "-PforkReleaseCodeFloor=$CODE_FLOOR"
       - name: Sign and verify APK
         if: steps.select.outputs.publish == 'true'
         env:
@@ -102,7 +125,17 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
           "$ANDROID_HOME/build-tools/37.0.0/zipalign" -p -f 4 build/outputs/apk/release/*-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out kdeconnect-shizuku.apk "$RUNNER_TEMP/aligned.apk"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs kdeconnect-shizuku.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs kdeconnect-shizuku.apk | tee "$RUNNER_TEMP/candidate-certs"
+          if [ -f "$RUNNER_TEMP/previous-certs" ]; then
+            signer_hashes() {
+              sed -nE 's/^.*Signer.*certificate SHA-256 digest: ([0-9a-f]+)$/\1/p' "$1" | sort -u
+            }
+            previous_signers=$(signer_hashes "$RUNNER_TEMP/previous-certs")
+            current_signers=$(signer_hashes "$RUNNER_TEMP/candidate-certs")
+            test -n "$previous_signers" && test "$previous_signers" = "$current_signers" || {
+              echo '::error::APK signing certificate differs from the previous release.'; exit 1;
+            }
+          fi
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging kdeconnect-shizuku.apk | sed -n '1p' | grep -F "versionName='$VERSION'"
           sha256sum kdeconnect-shizuku.apk > SHA256SUMS
       - name: Create tag and publish release
@@ -115,23 +148,19 @@ jobs:
           VERSION: ${{ steps.select.outputs.version }}
         run: |
           set -euo pipefail
-          tag="$UPSTREAM_TAG-shizuku-clipboard"
+          tag=$(jq -er .release_tag "$RUNNER_TEMP/release-plan.json")
           # Re-evaluate versions after the build so an independently published
           # release or newer upstream tag cannot be silently superseded.
           git fetch --no-tags https://github.com/KDE/kdeconnect-android.git '+refs/tags/*:refs/kde-tags/*'
           git for-each-ref --format='%(refname:strip=2)' refs/kde-tags > "$RUNNER_TEMP/kde-tags-final"
           gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft,isPrerelease > "$RUNNER_TEMP/fork-releases-final.json"
-          selected=$(python3 .github/scripts/select-upstream-tag.py "$RUNNER_TEMP/kde-tags-final" "$RUNNER_TEMP/fork-releases-final.json")
-          test "$selected" = "$UPSTREAM_TAG" || { echo '::error::Release selection changed during the build; retry.'; exit 1; }
+          revision=$(cat .github/fork-revision)
+          selected=$(python3 .github/scripts/select-upstream-tag.py "$RUNNER_TEMP/kde-tags-final" "$RUNNER_TEMP/fork-releases-final.json" --plan --fork-revision "$revision")
+          test "$selected" = "$(cat "$RUNNER_TEMP/release-plan.json")" || { echo '::error::Release selection changed during the build; retry.'; exit 1; }
           # Compare the version codes in the actual signed APKs, not in their tags.
-          previous=$(python3 .github/scripts/select-upstream-tag.py "$RUNNER_TEMP/kde-tags-final" "$RUNNER_TEMP/fork-releases-final.json" --latest-published)
-          aapt="$ANDROID_HOME/build-tools/37.0.0/aapt"
-          "$aapt" dump badging kdeconnect-shizuku.apk > "$RUNNER_TEMP/candidate-badging"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging kdeconnect-shizuku.apk > "$RUNNER_TEMP/candidate-badging"
           previous_badging=()
-          if [ -n "$previous" ]; then
-            gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern kdeconnect-shizuku.apk --output "$RUNNER_TEMP/previous.apk"
-            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$RUNNER_TEMP/previous.apk"
-            "$aapt" dump badging "$RUNNER_TEMP/previous.apk" > "$RUNNER_TEMP/previous-badging"
+          if [ -f "$RUNNER_TEMP/previous-badging" ]; then
             previous_badging=(--previous "$RUNNER_TEMP/previous-badging")
           fi
           python3 .github/scripts/check-release-version-code.py "$RUNNER_TEMP/candidate-badging" "${previous_badging[@]}"
@@ -148,7 +177,11 @@ jobs:
             git push origin "$COMMIT:refs/tags/$tag"
           fi
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft > "$RUNNER_TEMP/release-state.json"; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "KDE Connect $tag" --notes 'KDE Connect with Shizuku clipboard support. This APK uses this repository release key; an app signed with another key must be uninstalled first.'
+            notes='KDE Connect with Shizuku clipboard support. Builds from this repository can be updated in place.'
+            if [ "$VERSION" != "${UPSTREAM_TAG#v}" ]; then
+              notes=$'First build with the in-app updater. Install this signed APK manually once over the previous release from this repository to keep your settings and paired devices. Then use **Settings → Check for updates** or enable automatic foreground checks. Android still asks you to confirm installation.\n\nBased on the same KDE Connect Android release; this is a fork-only revision, not a new KDE release.'
+            fi
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "KDE Connect $tag" --notes "$notes"
           else
             test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["isDraft"])' "$RUNNER_TEMP/release-state.json")" = True || { echo '::error::Refusing to modify an existing published release.'; exit 1; }
           fi

@@ -17,7 +17,8 @@ internal const val MAX_APK_BYTES = 64L * 1024 * 1024
 internal data class UpdateRelease(val version: String, val url: URI, val size: Long, val sha256: String)
 
 internal object ReleasePolicy {
-    private val tagPattern = Regex("""v((?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8}))-shizuku-clipboard""")
+    private val versionPattern = Regex("""(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})(?:\.[1-9][0-9]{0,8})?""")
+    private val tagPattern = Regex("v(${versionPattern.pattern})-shizuku-clipboard")
     private val digestPattern = Regex("sha256:([a-f0-9]{64})")
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -50,10 +51,9 @@ internal object ReleasePolicy {
     }
 
     private fun isNewer(candidate: String, current: String): Boolean {
-        val parts = current.split('.').map { it.toIntOrNull() }
-        if (parts.size != 3 || parts.any { it == null || it < 0 }) throw IOException("Unsupported installed version")
-        return candidate.split('.').map(String::toInt).zip(parts).firstOrNull { (a, b) -> a != b }
-            ?.let { (a, b) -> a > checkNotNull(b) } ?: false
+        if (!versionPattern.matches(current)) throw IOException("Unsupported installed version")
+        fun parts(value: String) = value.split('.').map(String::toInt).let { if (it.size == 3) it + 0 else it }
+        return parts(candidate).zip(parts(current)).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } ?: false
     }
 
     @Serializable

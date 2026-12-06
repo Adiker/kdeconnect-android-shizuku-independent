@@ -44,6 +44,12 @@ android {
         targetSdk = 37
         versionCode = 13706
         versionName = "1.37.6"
+        // The fork release job may add a patch revision without changing KDE's
+        // source version, and keeps Android version codes strictly increasing.
+        providers.gradleProperty("forkReleaseVersion").orNull?.let { versionName = it }
+        providers.gradleProperty("forkReleaseCodeFloor").orNull?.let {
+            versionCode = maxOf(requireNotNull(versionCode), it.toInt())
+        }
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
     buildFeatures {

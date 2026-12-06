@@ -16,7 +16,17 @@ def version_code(badging):
     )
     if not match:
         raise ValueError(f"Missing positive versionCode for {PACKAGE}")
-    return int(match.group(1))
+    code = int(match.group(1))
+    if code > 2_100_000_000:
+        raise ValueError("versionCode exceeds the Android distribution limit")
+    return code
+
+
+def next_version_code(badging):
+    code = version_code(badging)
+    if code == 2_100_000_000:
+        raise ValueError("No versionCode remains for the next release")
+    return code + 1
 
 
 def require_increase(candidate, previous=None):
@@ -29,12 +39,15 @@ def require_increase(candidate, previous=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("--previous", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--previous", type=Path)
+    mode.add_argument("--next", action="store_true")
     args = parser.parse_args()
     try:
-        print(require_increase(
-            args.candidate.read_text(encoding="utf-8"),
-            args.previous.read_text(encoding="utf-8") if args.previous else None,
-        ))
+        badging = args.candidate.read_text(encoding="utf-8")
+        if args.next:
+            print(next_version_code(badging))
+        else:
+            print(require_increase(badging, args.previous.read_text(encoding="utf-8") if args.previous else None))
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
