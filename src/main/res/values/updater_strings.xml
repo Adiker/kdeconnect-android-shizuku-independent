@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL -->
+<resources>
+    <string name="updater_automatic">Automatically check for updates</string>
+    <string name="updater_automatic_summary">Check this fork’s GitHub Releases when KDE Connect comes to the foreground, at most once a day</string>
+    <string name="updater_check_now">Check for updates</string>
+    <string name="updater_installed">Installed version: %1$s</string>
+    <string name="updater_checking">Checking for updates…</string>
+    <string name="updater_current">You have the latest version</string>
+    <string name="updater_check_failed">Could not check for updates. Try again later.</string>
+    <string name="updater_available">KDE Connect %1$s is available</string>
+    <string name="updater_details">Details</string>
+    <string name="updater_confirmation">Download the signed APK from this fork’s GitHub Releases? Android will ask you to confirm installation. On Android 8 or later you may first need to allow KDE Connect to install apps from this source.</string>
+    <string name="updater_download">Download</string>
+    <string name="updater_downloading">Downloading and verifying the update…</string>
+    <string name="updater_install_failed">Could not prepare or open the update. Check your connection, storage, and installation settings, then try again.</string>
+    <string name="updater_busy">An update check or download is already running</string>
+</resources>

@@ -42,6 +42,8 @@ import org.kde.kdeconnect.KdeConnect
 import org.kde.kdeconnect.extensions.setOnApplyWindowInsetsListenerCompat
 import org.kde.kdeconnect.helpers.DeviceHelper
 import org.kde.kdeconnect.ui.about.AboutFragment
+import org.kde.kdeconnect.updater.UpdateController
+import org.kde.kdeconnect_tp.BuildConfig
 import org.kde.kdeconnect_tp.R
 import org.kde.kdeconnect_tp.databinding.ActivityMainBinding
 
@@ -54,6 +56,7 @@ private const val STATE_SELECTED_MENU_ENTRY = "selected_entry" //Saved only in o
 private const val STATE_SELECTED_DEVICE = "selected_device" //Saved persistently in preferences
 
 class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
+    internal val updater = if (BuildConfig.DEBUG) null else UpdateController(this)
     private val binding by lazy { ActivityMainBinding.inflate(layoutInflater) }
     private val mNavigationView: NavigationView by lazy { binding.navigationDrawer }
     private var mDrawerLayout: DrawerLayout? = null
@@ -104,6 +107,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
         val root = binding.root
         setContentView(root)
+        updater?.let(lifecycle::addObserver)
         mDrawerLayout = root as? DrawerLayout
 
         // Pad the drawer header directly: DrawerLayout's default child dispatch stops at

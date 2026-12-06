@@ -45,6 +45,7 @@ import org.kde.kdeconnect.helpers.DeviceHelper
 import org.kde.kdeconnect.helpers.DeviceHelper.getDeviceName
 import org.kde.kdeconnect.helpers.NotificationHelper
 import org.kde.kdeconnect.ui.ThemeUtil.applyTheme
+import org.kde.kdeconnect.updater.UpdateController
 import org.kde.kdeconnect_tp.BuildConfig
 import org.kde.kdeconnect_tp.R
 
@@ -72,6 +73,22 @@ class SettingsFragment : PreferenceFragmentCompat() {
             moreSettingsPref(context),
         ).forEach(screen::addPreference)
 
+        (activity as? MainActivity)?.updater?.let { updater ->
+            screen.addPreference(SwitchPreference(context).apply {
+                key = UpdateController.AUTO_CHECK_KEY
+                setDefaultValue(false)
+                setTitle(R.string.updater_automatic)
+                setSummary(R.string.updater_automatic_summary)
+            })
+            screen.addPreference(Preference(context).apply {
+                setTitle(R.string.updater_check_now)
+                summary = getString(R.string.updater_installed, BuildConfig.VERSION_NAME)
+                setOnPreferenceClickListener {
+                    updater.checkNow()
+                    true
+                }
+            })
+        }
         preferenceScreen = screen
     }
 
