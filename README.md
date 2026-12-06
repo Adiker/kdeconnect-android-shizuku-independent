@@ -50,17 +50,20 @@ are never silent, and Shizuku is not used for updates. Same-key updates keep
 settings and pairings. Debug builds don't offer this updater. If a download is
 interrupted, open Settings and check again, or use the manual release link above.
 
-The updater accepts the latest stable `vX.Y.Z-shizuku-clipboard` with the
-`kdeconnect-shizuku.apk` asset. It checks GitHub's published SHA-256 and exact
+The updater accepts the latest stable `vX.Y.Z-shizuku-clipboard` or a fork revision
+`vX.Y.Z.N-shizuku-clipboard` with the `kdeconnect-shizuku.apk` asset. It checks GitHub's published SHA-256 and exact
 size, then verifies package name, version name, increasing Android version
 code, and the same signer set as the installed app before invoking Android's
 installer. The installer still enforces Android's signing and installation
 rules. Keep the existing release key and APK name for future updates.
 Builds predating the updater need one manual upgrade to a build containing it.
-The normal release workflow only publishes after a new stable upstream release;
-merging updater code does not republish an already released version. Before
-publishing, CI compares the actual signed APK's Android version code against the
-previous stable fork APK and rejects equal or lower codes.
+The release workflow normally publishes a new stable upstream release. The
+committed `.github/fork-revision` can ship a separate fork revision of the latest
+already-released upstream version (for example `1.37.6.1`), without replacing an
+existing release or changing upstream version numbers. A new upstream release
+takes priority once synced. CI reads the previous signed APK to set a minimum
+Android version code, then checks the signed candidate's version code and
+signing certificate before publication.
 
 #### Testing the updater
 
@@ -89,8 +92,9 @@ With a compatible JDK and Android SDK 37 installed, run:
 ```
 
 The release APK is generated under `build/outputs/apk/release/` and uses
-`org.kde.kdeconnect_tp`. A merge to `main` containing a newer stable upstream release triggers GitHub Actions
-to test, build, sign, verify, tag, and publish it. The workflow requires the repository
+`org.kde.kdeconnect_tp`. A merge to `main` with an eligible stable upstream release
+or fork revision triggers GitHub Actions to test, build, sign, verify, tag, and
+publish it. The workflow requires the repository
 secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
 `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
 
@@ -113,8 +117,8 @@ merge. The workflow uploads a debug APK for optional device testing. It updates
 merged. Repository rules must allow that push, and indirect merges do not enforce
 PR-specific requirements.
 
-A successful merge publishes a signed APK and `SHA256SUMS` under
-`vX.Y.Z-shizuku-clipboard`. A push to `main` and manual workflow runs also check
+A successful upstream release merge publishes a signed APK and `SHA256SUMS`
+under `vX.Y.Z-shizuku-clipboard`. A push to `main` and manual workflow runs also check
 whether a new upstream release needs publication. An interrupted draft can be
 retried when its existing assets match the new build; existing published releases
 are never overwritten. GitHub Actions needs

@@ -24,6 +24,11 @@ class VersionCodeTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 check.require_increase(invalid)
 
+    def test_floor_for_the_next_apk_is_above_the_previous_real_code(self):
+        self.assertEqual(13707, check.next_version_code(badging(13706)))
+        with self.assertRaises(ValueError):
+            check.next_version_code(badging(2_100_000_000))
+
     def test_baseline_uses_newest_numeric_published_fork_tag(self):
         releases = [
             {"tagName": "v1.37.10-shizuku-clipboard"},
@@ -32,5 +37,5 @@ class VersionCodeTest(unittest.TestCase):
             {"tagName": "v3.0.0-shizuku-clipboard", "isPrerelease": True},
             {"tagName": "v4.0.0"},
         ]
-        self.assertEqual(((1, 37, 10), "v1.37.10-shizuku-clipboard"), selection.latest_published_release(releases))
+        self.assertEqual(((1, 37, 10, 0), "v1.37.10-shizuku-clipboard"), selection.latest_published_release(releases))
         self.assertEqual((None, None), selection.latest_published_release([]))

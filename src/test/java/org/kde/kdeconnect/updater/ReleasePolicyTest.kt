@@ -30,6 +30,19 @@ class ReleasePolicyTest {
     }
 
     @Test
+    fun acceptsForkRevisionAndOrdersTheNextUpstreamReleaseAboveIt() {
+        val tag = "v1.37.6.1-shizuku-clipboard"
+        val revision = release(tag = tag, assets = asset(apkUrl(tag)))
+        assertEquals("1.37.6.1", ReleasePolicy.select(revision, "1.37.6")?.version)
+        assertNull(ReleasePolicy.select(revision, "1.37.6.1"))
+        assertNull(ReleasePolicy.select(revision, "1.37.6.2"))
+        val next = "v1.37.7-shizuku-clipboard"
+        assertEquals("1.37.7", ReleasePolicy.select(release(tag = next, assets = asset(apkUrl(next))), "1.37.6.1")?.version)
+        assertEquals("1.37.6.1", ReleasePolicy.fromSavedState("1.37.6.1", "1.37.6", 123, digest)?.version)
+        reject(release(tag = "v1.37.6.0-shizuku-clipboard"))
+    }
+
+    @Test
     fun rejectsForeignChannelMissingAndDuplicateAssets() {
         reject(release(tag = "v1.37.10"))
         reject(release(assets = ""))
@@ -60,5 +73,6 @@ class ReleasePolicyTest {
     private fun asset(url: String = apkUrl(), size: Long = 123) =
         """{"name":"$APK_NAME","state":"uploaded","size":$size,"browser_download_url":"$url","digest":"sha256:$digest"}"""
 
-    private fun apkUrl() = "https://github.com/$RELEASE_REPO/releases/download/v1.37.10-shizuku-clipboard/$APK_NAME"
+    private fun apkUrl(tag: String = "v1.37.10-shizuku-clipboard") =
+        "https://github.com/$RELEASE_REPO/releases/download/$tag/$APK_NAME"
 }
