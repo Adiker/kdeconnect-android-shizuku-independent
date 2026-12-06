@@ -13,15 +13,21 @@ def version(pattern, value):
     return tuple(map(int, match.groups())) if match else None
 
 
+def latest_published_release(releases):
+    published = [(parsed, tag) for release in releases
+                 if not release.get("isDraft") and not release.get("isPrerelease")
+                 if (tag := release.get("tagName", ""))
+                 if (parsed := version(FORK, tag))]
+    return max(published, default=(None, None))
+
+
 def select(tags, releases):
     stable = [(parsed, tag) for tag in tags if (parsed := version(UPSTREAM, tag))]
     if not stable:
         raise ValueError("No stable vX.Y.Z upstream tags found")
-    published = [parsed for release in releases
-                 if not release.get("isDraft") and not release.get("isPrerelease")
-                 if (parsed := version(FORK, release.get("tagName", "")))]
+    previous, _ = latest_published_release(releases)
     latest, tag = max(stable)
-    return tag if not published or latest > max(published) else None
+    return tag if previous is None or latest > previous else None
 
 
 if __name__ == "__main__":
@@ -30,6 +36,9 @@ if __name__ == "__main__":
     with open(sys.argv[2], encoding="utf-8") as releases_file:
         releases = json.load(releases_file)
     try:
-        print(select(tags, releases) or "")
+        if "--latest-published" in sys.argv[3:]:
+            print(latest_published_release(releases)[1] or "")
+        else:
+            print(select(tags, releases) or "")
     except ValueError as error:
         sys.exit(str(error))

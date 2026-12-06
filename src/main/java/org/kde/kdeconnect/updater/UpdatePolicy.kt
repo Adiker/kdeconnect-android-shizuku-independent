@@ -15,9 +15,14 @@ internal data class ApkIdentity<T>(
     val signers: Set<T>,
 )
 
-internal fun <T> isAcceptedIdentity(installed: ApkIdentity<T>, candidate: ApkIdentity<T>, expectedVersion: String): Boolean =
-    candidate.packageName == installed.packageName &&
-        candidate.versionName == expectedVersion &&
-        candidate.versionCode > installed.versionCode &&
-        installed.signers.isNotEmpty() &&
-        installed.signers == candidate.signers
+internal fun <T> apkIdentityRejection(
+    installed: ApkIdentity<T>,
+    candidate: ApkIdentity<T>,
+    expectedVersion: String,
+): UpdateRejection? = when {
+    candidate.packageName != installed.packageName -> UpdateRejection.APK_PACKAGE
+    candidate.versionName != expectedVersion -> UpdateRejection.APK_VERSION_NAME
+    candidate.versionCode <= installed.versionCode -> UpdateRejection.APK_VERSION_CODE
+    installed.signers.isEmpty() || installed.signers != candidate.signers -> UpdateRejection.APK_SIGNER
+    else -> null
+}

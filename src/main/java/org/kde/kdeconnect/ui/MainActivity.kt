@@ -107,7 +107,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
         val root = binding.root
         setContentView(root)
-        updater?.let(lifecycle::addObserver)
+        updater?.attach()
         mDrawerLayout = root as? DrawerLayout
 
         // Pad the drawer header directly: DrawerLayout's default child dispatch stops at

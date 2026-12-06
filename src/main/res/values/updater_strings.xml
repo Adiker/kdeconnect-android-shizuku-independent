@@ -15,4 +15,8 @@
     <string name="updater_downloading">Downloading and verifying the update…</string>
     <string name="updater_install_failed">Could not prepare or open the update. Check your connection, storage, and installation settings, then try again.</string>
     <string name="updater_busy">An update check or download is already running</string>
+    <string name="updater_later">Later</string>
+    <string name="updater_permission_denied">Installation permission was not granted. You can try again from Settings.</string>
+    <string name="updater_verification_failed">The downloaded APK could not be verified and was not opened.</string>
+    <string name="updater_installer_unavailable">Android’s package installer or installation settings are unavailable.</string>
 </resources>

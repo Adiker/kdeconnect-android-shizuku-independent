@@ -35,12 +35,17 @@ Future releases signed with this repository's key can update it in place.
 Open **Settings → Check for updates** to check manually. Turn on
 **Automatically check for updates** to check when the app returns to the
 foreground (at most once every 24 hours, with no background service and no
-notifications permission needed). This option is off by default. A check sends
+notifications permission needed). A network error allows a retry on a subsequent
+foreground visit after 15 minutes instead of waiting a day. An available update
+remains accessible after rotation or returning to the app; choosing **Later**
+defers automatic checks for a day. This option is off by default. A check sends
 a normal, unauthenticated HTTPS request to this fork's GitHub Releases API.
 
 Choose **Download** when an update is offered. On Android 8 or later, if
 prompted, enable **Allow from this source** for KDE Connect and return to the
-app. Android shows its own installation confirmation; downloads and installs
+app. The requested download resumes even if Android recreated the app while
+you were in those settings. Android shows its own installation confirmation;
+downloads and installs
 are never silent, and Shizuku is not used for updates. Same-key updates keep
 settings and pairings. Debug builds don't offer this updater. If a download is
 interrupted, open Settings and check again, or use the manual release link above.
@@ -53,7 +58,9 @@ installer. The installer still enforces Android's signing and installation
 rules. Keep the existing release key and APK name for future updates.
 Builds predating the updater need one manual upgrade to a build containing it.
 The normal release workflow only publishes after a new stable upstream release;
-merging updater code does not republish an already released version.
+merging updater code does not republish an already released version. Before
+publishing, CI compares the actual signed APK's Android version code against the
+previous stable fork APK and rejects equal or lower codes.
 
 #### Testing the updater
 
@@ -62,7 +69,9 @@ merging updater code does not republish an already released version.
 ```
 
 Unit tests cover release selection, invalid metadata/redirects, corrupted and
-truncated files, downgrade and signer rejection, and the daily check interval.
+truncated files, downgrade and signer rejection, check timing, restored permission state,
+and cancellation before installer handoff. Robolectric checks the archive
+metadata adapters and read-only FileProvider intent, not the real installer.
 Before shipping, exercise the Android installer on a disposable phone/profile
 using an updater-enabled older build and a newer APK with the same test key and
 a test release fixture (do not publish test APKs in the stable feed). Check

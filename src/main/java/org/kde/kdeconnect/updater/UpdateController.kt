@@ -32,26 +32,47 @@ internal class UpdateController(private val activity: AppCompatActivity) : Defau
     private var work: Job? = null
     private var notice: Snackbar? = null
     private var dialog: AlertDialog? = null
-    private var pendingPermission: UpdateRelease? = null
+    private var flow = UpdateFlow()
 
     private val installPermission = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val release = pendingPermission
-        pendingPermission = null
-        if (release != null && canInstall()) download(release)
+        val allowed = canInstall()
+        if (flow.permissionReturned(allowed)) {
+            if (!allowed) toast(R.string.updater_permission_denied)
+            if (isResumed()) resumeForeground()
+        }
     }
 
-    override fun onResume(owner: LifecycleOwner) {
-        if (!preferences.getBoolean(AUTO_CHECK_KEY, false) || work?.isActive == true || dialog?.isShowing == true ||
-            pendingPermission != null
+    fun attach() {
+        flow = restoreUpdateFlow(activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY), BuildConfig.VERSION_NAME)
+        activity.savedStateRegistry.registerSavedStateProvider(STATE_KEY) { flow.toSavedState() }
+        activity.lifecycle.addObserver(this)
+    }
+
+    override fun onResume(owner: LifecycleOwner) = resumeForeground()
+
+    private fun resumeForeground() {
+        if (work?.isActive == true || dialog?.isShowing == true ||
+            flow.consent == InstallConsent.WAITING_FOR_PERMISSION
         ) return
-        val now = System.currentTimeMillis()
-        val lastCheck = preferences.getLong(LAST_CHECK_KEY, 0)
-        if (isAutomaticCheckDue(now, lastCheck)) check(manual = false)
+
+        flow.takeApprovedDownload()?.let {
+            // The grant may have changed again before resuming.
+            if (canInstall()) download(it) else toast(R.string.updater_permission_denied)
+            return
+        }
+        if (!automaticEnabled()) return
+        val release = flow.available
+        if (release != null) {
+            showNotice(release)
+        } else if (timing().due(System.currentTimeMillis())) {
+            check(manual = false)
+        }
     }
 
     override fun onPause(owner: LifecycleOwner) {
         work?.cancel()
-        notice?.dismiss()
+        work = null
+        hideNotice()
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
@@ -59,11 +80,15 @@ internal class UpdateController(private val activity: AppCompatActivity) : Defau
     }
 
     fun checkNow() {
-        if (work?.isActive == true) {
+        if (work?.isActive == true || flow.consent != InstallConsent.NONE) {
             toast(R.string.updater_busy)
             return
         }
-        notice?.dismiss()
+        hideNotice()
+        flow.available?.let {
+            offer(it)
+            return
+        }
         toast(R.string.updater_checking)
         check(manual = true)
     }
@@ -78,26 +103,45 @@ internal class UpdateController(private val activity: AppCompatActivity) : Defau
                 Result.failure(e)
             }
             if (!isResumed()) return@launch
-            preferences.edit { putLong(LAST_CHECK_KEY, System.currentTimeMillis()) }
+            val now = System.currentTimeMillis()
             val release = result.getOrElse {
+                recordTiming(timing().failed(now))
                 Log.w(TAG, "Update check failed (${it.javaClass.simpleName})")
                 if (manual) toast(R.string.updater_check_failed)
                 return@launch
             }
             if (release == null) {
+                flow.clear()
+                recordTiming(timing().upToDateOrDeferred(now))
                 if (manual) toast(R.string.updater_current)
-                return@launch
-            }
-            if (manual) {
-                offer(release)
-            } else if (preferences.getBoolean(AUTO_CHECK_KEY, false)) {
-                notice = Snackbar.make(
-                    activity.findViewById(android.R.id.content),
-                    activity.getString(R.string.updater_available, release.version),
-                    Snackbar.LENGTH_LONG,
-                ).setAction(R.string.updater_details) { offer(release) }.also { it.show() }
+            } else {
+                flow.found(release)
+                if (manual) offer(release) else if (automaticEnabled()) showNotice(release)
             }
         }
+    }
+
+    private fun automaticEnabled() = preferences.getBoolean(AUTO_CHECK_KEY, false)
+
+    private fun timing() = UpdateCheckTiming(preferences.getLong(LAST_CHECK_KEY, 0), preferences.getLong(FAILED_CHECK_KEY, 0))
+
+    private fun recordTiming(timing: UpdateCheckTiming) = preferences.edit {
+        putLong(LAST_CHECK_KEY, timing.dailyCheck)
+        putLong(FAILED_CHECK_KEY, timing.failedCheck)
+    }
+
+    private fun showNotice(release: UpdateRelease) {
+        if (notice?.isShownOrQueued == true) return
+        notice = Snackbar.make(
+            activity.findViewById(android.R.id.content),
+            activity.getString(R.string.updater_available, release.version),
+            Snackbar.LENGTH_INDEFINITE,
+        ).setAction(R.string.updater_details) { offer(release) }.also { it.show() }
+    }
+
+    private fun hideNotice() {
+        notice?.dismiss()
+        notice = null
     }
 
     private fun offer(release: UpdateRelease) {
@@ -105,7 +149,10 @@ internal class UpdateController(private val activity: AppCompatActivity) : Defau
         dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(activity.getString(R.string.updater_available, release.version))
             .setMessage(R.string.updater_confirmation)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.updater_later) { _, _ ->
+                flow.clear()
+                recordTiming(timing().upToDateOrDeferred(System.currentTimeMillis()))
+            }
             .setPositiveButton(R.string.updater_download) { _, _ -> requestInstall(release) }
             .show()
     }
@@ -118,33 +165,35 @@ internal class UpdateController(private val activity: AppCompatActivity) : Defau
             download(release)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
-                pendingPermission = release
+                flow.waitForPermission()
                 installPermission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", activity.packageName, null)))
             } catch (_: ActivityNotFoundException) {
-                pendingPermission = null
-                toast(R.string.updater_install_failed)
+                flow.permissionReturned(false)
+                toast(R.string.updater_installer_unavailable)
             }
         }
     }
 
     private fun download(release: UpdateRelease) {
         if (work?.isActive == true) return
+        hideNotice()
         work = activity.lifecycleScope.launch {
             toast(R.string.updater_downloading)
             try {
-                val apk = UpdateInstaller.prepare(activity.applicationContext, release)
-                if (isResumed()) {
-                    try {
+                UpdateInstaller.withVerifiedApk(activity.applicationContext, release) { apk ->
+                    if (!isResumed()) false else {
                         activity.startActivity(UpdateInstaller.installIntent(activity, apk))
-                    } catch (e: Exception) {
-                        apk.delete()
-                        throw e
+                        true
                     }
-                } else {
-                    apk.delete()
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: UpdateRejectedException) {
+                Log.w(TAG, "Update rejected: ${e.reason}")
+                toast(R.string.updater_verification_failed)
+            } catch (e: ActivityNotFoundException) {
+                Log.w(TAG, "No Android package installer available")
+                toast(R.string.updater_installer_unavailable)
             } catch (e: Exception) {
                 Log.w(TAG, "Update handoff failed (${e.javaClass.simpleName})")
                 toast(R.string.updater_install_failed)
@@ -159,6 +208,8 @@ internal class UpdateController(private val activity: AppCompatActivity) : Defau
     companion object {
         const val AUTO_CHECK_KEY = "github_auto_update_check"
         private const val LAST_CHECK_KEY = "github_last_update_check"
+        private const val FAILED_CHECK_KEY = "github_last_update_failure"
+        private const val STATE_KEY = "github_updater_state"
         private const val TAG = "GitHubUpdater"
     }
 }

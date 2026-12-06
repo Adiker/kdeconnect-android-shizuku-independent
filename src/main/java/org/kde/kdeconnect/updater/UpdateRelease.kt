@@ -41,6 +41,14 @@ internal object ReleasePolicy {
         return UpdateRelease(version, URI(expectedUrl), apk.size, digest)
     }
 
+    fun fromSavedState(version: String, currentVersion: String, size: Long, digest: String?): UpdateRelease? {
+        val tag = "v$version-shizuku-clipboard"
+        if (!tagPattern.matches(tag) || !isNewer(version, currentVersion) || size !in 1..MAX_APK_BYTES ||
+            digest == null || !digestPattern.matches("sha256:$digest")
+        ) return null
+        return UpdateRelease(version, URI("https://github.com/$RELEASE_REPO/releases/download/$tag/$APK_NAME"), size, digest)
+    }
+
     private fun isNewer(candidate: String, current: String): Boolean {
         val parts = current.split('.').map { it.toIntOrNull() }
         if (parts.size != 3 || parts.any { it == null || it < 0 }) throw IOException("Unsupported installed version")

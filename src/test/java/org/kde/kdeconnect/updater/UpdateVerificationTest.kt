@@ -55,7 +55,7 @@ class UpdateVerificationTest {
     fun requiresExactPackageAndSignersAndStrictlyIncreasingVersionCode() {
         val installed = ApkIdentity("org.kde.kdeconnect_tp", "1.37.6", 13706, setOf("fork"))
         val candidate = installed.copy(versionName = "1.37.10", versionCode = 13710)
-        fun accepts(apk: ApkIdentity<String>) = isAcceptedIdentity(installed, apk, release.version)
+        fun accepts(apk: ApkIdentity<String>) = apkIdentityRejection(installed, apk, release.version) == null
         assertTrue(accepts(candidate))
         assertFalse(accepts(candidate.copy(packageName = "org.kde.kdeconnect_tp.debug")))
         assertFalse(accepts(candidate.copy(versionName = "1.37.11")))
@@ -63,7 +63,7 @@ class UpdateVerificationTest {
         assertFalse(accepts(candidate.copy(versionCode = installed.versionCode - 1)))
         assertFalse(accepts(candidate.copy(signers = setOf("foreign"))))
         assertFalse(accepts(candidate.copy(signers = setOf("fork", "foreign"))))
-        assertFalse(isAcceptedIdentity(installed.copy(signers = emptySet()), candidate.copy(signers = emptySet()), release.version))
+        assertEquals(UpdateRejection.APK_SIGNER, apkIdentityRejection(installed.copy(signers = emptySet()), candidate.copy(signers = emptySet()), release.version))
     }
 
     @Test

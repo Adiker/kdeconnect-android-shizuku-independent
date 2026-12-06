@@ -82,12 +82,12 @@ internal fun assetRedirect(from: URI, location: String?): URI {
 
 internal suspend fun copyVerifiedApk(release: UpdateRelease, input: InputStream, output: OutputStream) {
     val digest = MessageDigest.getInstance("SHA-256")
-    val count = copyBounded(input, DigestOutputStream(output, digest), release.size)
+    val count = copyBounded(input, DigestOutputStream(output, digest), release.size, apk = true)
     val hex = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-    if (count != release.size || hex != release.sha256) throw IOException("Release APK integrity check failed")
+    if (count != release.size || hex != release.sha256) throw UpdateRejectedException(UpdateRejection.APK_INTEGRITY)
 }
 
-private suspend fun copyBounded(input: InputStream, output: OutputStream, limit: Long): Long {
+private suspend fun copyBounded(input: InputStream, output: OutputStream, limit: Long, apk: Boolean = false): Long {
     val coroutine = currentCoroutineContext()
     val buffer = ByteArray(32 * 1024)
     var total = 0L
@@ -96,7 +96,10 @@ private suspend fun copyBounded(input: InputStream, output: OutputStream, limit:
         val count = input.read(buffer)
         if (count == -1) return total
         total += count
-        if (total > limit) throw IOException("Update exceeded expected size")
+        if (total > limit) {
+            if (apk) throw UpdateRejectedException(UpdateRejection.APK_INTEGRITY)
+            throw IOException("Update metadata exceeded expected size")
+        }
         output.write(buffer, 0, count)
     }
 }
