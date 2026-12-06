@@ -3,6 +3,8 @@
  */
 package org.kde.kdeconnect.backends.lan
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.nsd.NsdManager
 import android.net.wifi.WifiManager
 import android.os.Looper
@@ -25,6 +27,7 @@ import org.kde.kdeconnect.helpers.DeviceHelper
 import org.kde.kdeconnect.helpers.TrustedNetworkHelper
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.util.concurrent.TimeUnit
 
@@ -36,6 +39,7 @@ class MdnsDiscoveryTest {
     private lateinit var lock: WifiManager.MulticastLock
     private val listeners = mutableListOf<NsdManager.DiscoveryListener>()
     private var held = false
+    private var networkPermission = PackageManager.PERMISSION_GRANTED
 
     @Before
     fun setup() {
@@ -50,6 +54,7 @@ class MdnsDiscoveryTest {
             every { isHeld } answers { held }
         }
         val context = MockContext.create {
+            every { checkPermission(Manifest.permission.ACCESS_LOCAL_NETWORK, any(), any()) } answers { networkPermission }
             every { getSystemService<NsdManager>() } returns nsd
             every { getSystemService<WifiManager>() } returns mockk<WifiManager> {
                 every { createMulticastLock(any()) } returns lock
@@ -68,6 +73,15 @@ class MdnsDiscoveryTest {
     }
 
     private fun advance(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(seconds, TimeUnit.SECONDS)
+
+    @Test
+    @Config(sdk = [37])
+    fun missingLocalNetworkPermissionDoesNotStartDiscovery() {
+        networkPermission = PackageManager.PERMISSION_DENIED
+        discovery.startDiscovering()
+        assertFalse(held)
+        verify(exactly = 0) { nsd.discoverServices(any<String>(), any(), any<NsdManager.DiscoveryListener>()) }
+    }
 
     @Test
     fun discoveryReleasesLockAfterThirtySecondsAndCanRestart() {
