@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL -->
+<resources>
+    <string name="updater_automatic">Automatycznie sprawdzaj aktualizacje</string>
+    <string name="updater_automatic_summary">Sprawdzaj wydania tego forka na GitHubie po powrocie do KDE Connect, zwykle raz dziennie</string>
+    <string name="updater_check_now">Sprawdź aktualizacje</string>
+    <string name="updater_installed">Zainstalowana wersja: %1$s</string>
+    <string name="updater_checking">Sprawdzanie aktualizacji…</string>
+    <string name="updater_current">Masz najnowszą wersję</string>
+    <string name="updater_check_failed">Nie udało się sprawdzić aktualizacji. Spróbuj ponownie później.</string>
+    <string name="updater_available">KDE Connect %1$s jest dostępny</string>
+    <string name="updater_details">Szczegóły</string>
+    <string name="updater_confirmation">Pobrać podpisany APK z wydań tego forka na GitHubie? Android poprosi o potwierdzenie instalacji. W Androidzie 8 lub nowszym może też poprosić o zgodę na instalowanie aplikacji z tego źródła.</string>
+    <string name="updater_download">Pobierz</string>
+    <string name="updater_downloading">Pobieranie i weryfikowanie aktualizacji…</string>
+    <string name="updater_install_failed">Nie udało się przygotować lub otworzyć aktualizacji. Sprawdź połączenie, wolne miejsce i ustawienia instalacji, a potem spróbuj ponownie.</string>
+    <string name="updater_busy">Trwa już sprawdzanie lub pobieranie aktualizacji</string>
+    <string name="updater_later">Później</string>
+    <string name="updater_permission_denied">Nie udzielono zgody na instalację. Możesz spróbować ponownie w ustawieniach.</string>
+    <string name="updater_verification_failed">Nie udało się zweryfikować pobranego APK. Plik nie został otwarty.</string>
+    <string name="updater_installer_unavailable">Instalator Androida lub ustawienia instalacji są niedostępne.</string>
+</resources>

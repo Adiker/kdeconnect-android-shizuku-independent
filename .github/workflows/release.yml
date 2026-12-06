@@ -123,6 +123,18 @@ jobs:
           gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft,isPrerelease > "$RUNNER_TEMP/fork-releases-final.json"
           selected=$(python3 .github/scripts/select-upstream-tag.py "$RUNNER_TEMP/kde-tags-final" "$RUNNER_TEMP/fork-releases-final.json")
           test "$selected" = "$UPSTREAM_TAG" || { echo '::error::Release selection changed during the build; retry.'; exit 1; }
+          # Compare the version codes in the actual signed APKs, not in their tags.
+          previous=$(python3 .github/scripts/select-upstream-tag.py "$RUNNER_TEMP/kde-tags-final" "$RUNNER_TEMP/fork-releases-final.json" --latest-published)
+          aapt="$ANDROID_HOME/build-tools/37.0.0/aapt"
+          "$aapt" dump badging kdeconnect-shizuku.apk > "$RUNNER_TEMP/candidate-badging"
+          previous_badging=()
+          if [ -n "$previous" ]; then
+            gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern kdeconnect-shizuku.apk --output "$RUNNER_TEMP/previous.apk"
+            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$RUNNER_TEMP/previous.apk"
+            "$aapt" dump badging "$RUNNER_TEMP/previous.apk" > "$RUNNER_TEMP/previous-badging"
+            previous_badging=(--previous "$RUNNER_TEMP/previous-badging")
+          fi
+          python3 .github/scripts/check-release-version-code.py "$RUNNER_TEMP/candidate-badging" "${previous_badging[@]}"
           git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
           test "$(git rev-parse refs/remotes/origin/main)" = "$COMMIT" || { echo '::error::main changed during the release build.'; exit 1; }
           current=$(git ls-remote --refs https://github.com/KDE/kdeconnect-android.git "refs/tags/$UPSTREAM_TAG" | cut -f1)
