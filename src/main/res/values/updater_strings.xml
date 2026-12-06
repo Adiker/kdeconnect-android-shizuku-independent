@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL -->
 <resources>
     <string name="updater_automatic">Automatically check for updates</string>
-    <string name="updater_automatic_summary">Check this fork’s GitHub Releases when KDE Connect comes to the foreground, at most once a day</string>
+    <string name="updater_automatic_summary">Check this fork’s GitHub Releases when KDE Connect comes to the foreground, normally once a day</string>
     <string name="updater_check_now">Check for updates</string>
     <string name="updater_installed">Installed version: %1$s</string>
     <string name="updater_checking">Checking for updates…</string>

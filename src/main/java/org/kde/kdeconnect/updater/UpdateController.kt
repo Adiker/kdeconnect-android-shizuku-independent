@@ -29,6 +29,7 @@ import org.kde.kdeconnect_tp.R
 
 internal class UpdateController(private val activity: AppCompatActivity) : DefaultLifecycleObserver {
     private val preferences by lazy { PreferenceManager.getDefaultSharedPreferences(activity) }
+    private val offers by lazy { UpdateOfferStore(preferences) }
     private var work: Job? = null
     private var notice: Snackbar? = null
     private var dialog: AlertDialog? = null
@@ -44,6 +45,7 @@ internal class UpdateController(private val activity: AppCompatActivity) : Defau
 
     fun attach() {
         flow = restoreUpdateFlow(activity.savedStateRegistry.consumeRestoredStateForKey(STATE_KEY), BuildConfig.VERSION_NAME)
+        if (flow.available == null) flow.available = offers.read(BuildConfig.VERSION_NAME)
         activity.savedStateRegistry.registerSavedStateProvider(STATE_KEY) { flow.toSavedState() }
         activity.lifecycle.addObserver(this)
     }
@@ -112,10 +114,12 @@ internal class UpdateController(private val activity: AppCompatActivity) : Defau
             }
             if (release == null) {
                 flow.clear()
+                offers.write(null)
                 recordTiming(timing().upToDateOrDeferred(now))
                 if (manual) toast(R.string.updater_current)
             } else {
                 flow.found(release)
+                offers.write(release)
                 if (manual) offer(release) else if (automaticEnabled()) showNotice(release)
             }
         }
@@ -151,6 +155,7 @@ internal class UpdateController(private val activity: AppCompatActivity) : Defau
             .setMessage(R.string.updater_confirmation)
             .setNegativeButton(R.string.updater_later) { _, _ ->
                 flow.clear()
+                offers.write(null)
                 recordTiming(timing().upToDateOrDeferred(System.currentTimeMillis()))
             }
             .setPositiveButton(R.string.updater_download) { _, _ -> requestInstall(release) }

@@ -4,6 +4,7 @@
 package org.kde.kdeconnect.updater
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -47,6 +48,21 @@ class UpdateAndroidTest {
         } finally {
             parcel.recycle()
         }
+    }
+
+    @Test
+    fun coldStartRecoversTheOfferButNotPermissionConsent() {
+        val app: Application = RuntimeEnvironment.getApplication()
+        val preferences = app.getSharedPreferences("updater-test-offers", Context.MODE_PRIVATE)
+        val store = UpdateOfferStore(preferences)
+        store.write(release)
+        val fresh = restoreUpdateFlow(null, "1.37.6").apply { available = store.read("1.37.6") }
+        assertEquals(release, fresh.available)
+        assertEquals(InstallConsent.NONE, fresh.consent)
+        assertNull(fresh.takeApprovedDownload())
+        assertNull(store.read("1.37.10"))
+        store.write(null)
+        assertNull(store.read("1.37.6"))
     }
 
     @Test

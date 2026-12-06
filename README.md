@@ -37,7 +37,7 @@ Open **Settings → Check for updates** to check manually. Turn on
 foreground (at most once every 24 hours, with no background service and no
 notifications permission needed). A network error allows a retry on a subsequent
 foreground visit after 15 minutes instead of waiting a day. An available update
-remains accessible after rotation or returning to the app; choosing **Later**
+remains accessible after rotation or restarting the app; choosing **Later**
 defers automatic checks for a day. This option is off by default. A check sends
 a normal, unauthenticated HTTPS request to this fork's GitHub Releases API.
 
