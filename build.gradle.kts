@@ -42,8 +42,8 @@ android {
         applicationId = "org.kde.kdeconnect_tp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 13706
-        versionName = "1.37.6"
+        versionCode = 13708
+        versionName = "1.37.8"
         // The fork release job may add a patch revision without changing KDE's
         // source version, and keeps Android version codes strictly increasing.
         providers.gradleProperty("forkReleaseVersion").orNull?.let { versionName = it }
