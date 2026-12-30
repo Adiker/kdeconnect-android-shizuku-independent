@@ -23,6 +23,19 @@ Shizuku user service and AIDL callbacks for privileged clipboard reads.
 This independent repository tracks [KDE Connect Android](https://github.com/KDE/kdeconnect-android)
 as its upstream. It retains the history and credits of the earlier Shizuku fork.
 
+## Remote playback on HyperOS
+
+On affected Xiaomi and POCO phones, HyperOS can pause the PC when another
+app starts playing audio on the phone ([KDE bug 530731](https://bugs.kde.org/530731)).
+On HyperOS, KDE Connect leaves the remote media session metadata empty.
+System controls use the notification title, text and artwork instead, without
+a seek bar. Manual play and pause remain available.
+
+To check on a paired test phone, play your own local audio file on the PC
+and wait for the KDE Connect media notification. Start local audio on the
+phone and confirm the PC keeps playing. Then pause and resume the PC from
+the phone's remote playback controls.
+
 ## Downloads
 
 [Download the latest signed APK](https://github.com/Adiker/kdeconnect-android-shizuku-independent/releases/latest).
